@@ -1,15 +1,21 @@
-// Offline-Speicher: Antwort sofort aus dem Speicher, im Hintergrund aktualisieren.
-// Bei Änderungen an den Dateien VERSION hochzählen.
-const VERSION = 'kasse-1';
+// Erst Netz (am Cache vorbei), ohne Netz aus dem Speicher. So kommen Updates sofort an
+// und die Kasse läuft am Stand trotzdem offline. Bei Änderungen VERSION hochzählen.
+const VERSION = 'kasse-2';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
-self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
+self.addEventListener('install', e => e.waitUntil(
+  caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
-  e.respondWith(caches.open(VERSION).then(async c => {
-    const hit = await c.match(e.request, { ignoreSearch: true });
-    const net = fetch(e.request).then(r => { if (r.ok) c.put(e.request, r.clone()); return r; }).catch(() => hit);
-    return hit || net;
-  }));
+  e.respondWith((async () => {
+    const c = await caches.open(VERSION);
+    try {
+      const r = await fetch(e.request, { cache: 'no-cache' });
+      if (r.ok) c.put(e.request, r.clone());
+      return r;
+    } catch {
+      return (await c.match(e.request, { ignoreSearch: true })) || (await c.match('./')) || Response.error();
+    }
+  })());
 });

@@ -152,6 +152,10 @@
     <p class="hint">„Aus“ blendet ein Getränk in der Kasse aus (z. B. wenn es leer ist). ▲ schiebt es nach oben.</p>
     <div id="edits"></div>
     <button class="small" id="add">+ Getränk</button>
+    <h2>App</h2>
+    <button class="small" id="install" style="display:none">📲 Als App installieren</button>
+    <button class="small" id="update">🔄 Neueste Version laden</button>
+    <p class="hint" id="installHint"></p>
     <h2>Daten</h2>
     <button class="small danger" id="reset">Verlauf löschen (neuer Tag)</button>
     <button class="small" id="export">Verlauf als CSV teilen</button>
@@ -446,7 +450,27 @@ async function keepAwake() { try { if (!lock && navigator.wakeLock) { lock = awa
 document.addEventListener('visibilitychange', () => document.visibilityState === 'visible' && keepAwake());
 
 applyPfand(); renderGrid(); renderOrder();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
+/* ---------- Installieren & Aktualisieren ---------- */
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('sw.js').then(reg => reg.update());
+  let reloaded = false;   // neue Version übernommen -> einmal neu laden
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (!reloaded && !lines().length) { reloaded = true; location.reload(); } });
+}
+let installEv = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEv = e; $('#install').style.display = ''; });
+$('#install').addEventListener('click', async () => { if (!installEv) return; installEv.prompt(); await installEv.userChoice; installEv = null; $('#install').style.display = 'none'; });
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+$('#installHint').textContent = standalone ? 'Läuft als installierte App.'
+  : /iphone|ipad/i.test(navigator.userAgent) ? 'iPhone: in Safari „Teilen → Zum Home-Bildschirm“ wählen.'
+  : 'Android: in Chrome „⋮ → App installieren“ oder den Knopf oben, sobald er erscheint.';
+$('#update').addEventListener('click', async () => {
+  if (lines().length && !confirm('Offene Bestellung geht verloren. Trotzdem neu laden?')) return;
+  try {
+    for (const r of await navigator.serviceWorker?.getRegistrations?.() || []) await r.unregister();
+    for (const k of await caches.keys()) await caches.delete(k);
+  } catch {}
+  location.replace(location.pathname + '?v=' + Date.now());
+});
 </script>
 </body>
 </html>
