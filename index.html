@@ -190,27 +190,34 @@
 </nav>
 
 <script>
+const MENU_VERSION = 2;   // hochzählen, wenn die Karte unten neu auf alle Handys soll
 const DEFAULT_GROUPS = [
   { id: 'g1', name: 'Glühwein', color: '#2e3550' },
-  { id: 'g2', name: 'Punsch & Heißes', color: '#b9773f' },
-  { id: 'g3', name: 'Kalt', color: '#6f97b3' },
-  { id: 'g4', name: 'Extras', color: '#695c6d' },
+  { id: 'g2', name: 'Kakao & Punsch', color: '#b9773f' },
+  { id: 'g3', name: 'Bier & Wein', color: '#6f97b3' },
+  { id: 'g4', name: 'Alkoholfrei kalt', color: '#d9b3a4' },
+  { id: 'g5', name: 'Schnaps', color: '#695c6d' },
 ];
 const DEFAULT_ITEMS = [
-  ['Glühwein rot', 400, 'g1', 1], ['Glühwein weiß', 400, 'g1', 1], ['Mit Schuss', 500, 'g1', 1],
-  ['Heidelbeer', 450, 'g1', 1], ['Feuer\u00adzangen\u00adbowle', 600, 'g1', 1], ['Apfel-Glühwein', 450, 'g1', 1],
-  ['Kinder\u00adpunsch', 300, 'g2', 1], ['Eierpunsch', 450, 'g2', 1], ['Heiße Schokolade', 350, 'g2', 1], ['Tee', 250, 'g2', 1],
-  ['Bier 0,3', 350, 'g3', 0], ['Wasser', 200, 'g3', 0], ['Cola', 250, 'g3', 0], ['Saft', 250, 'g3', 0],
-  ['Schuss extra', 100, 'g4', 0], ['Sahne', 50, 'g4', 0],
+  ['Glühwein', 300, 'g1', 1], ['Heidelbeer\u00adglühwein', 350, 'g1', 1], ['Weißer Glühwein', 350, 'g1', 1],
+  ['Glühwein + Rum / Amaretto', 400, 'g1', 1],
+  ['Kakao', 200, 'g2', 1], ['Kakao + Rum / Amaretto', 300, 'g2', 1],
+  ['Apfelpunsch alkoholfrei', 200, 'g2', 1], ['Apfelpunsch mit Schuss', 300, 'g2', 1],
+  ['Bier / Radler', 250, 'g3', 1], ['Weizenbier', 400, 'g3', 1], ['Wein', 250, 'g3', 1], ['Kiste Bier', 4000, 'g3', 0],
+  ['Cola / Fanta / Sprite', 100, 'g4', 1], ['Wasser', 100, 'g4', 1],
+  ['Obstler / Ramazzotti', 200, 'g5', 1],
 ].map(([name, price, group, pf], i) => ({ id: 'i' + i, name, price, group, pfand: !!pf, hidden: false }));
 
 const $ = s => document.querySelector(s);
 const load = (k, d) => { try { return JSON.parse(localStorage.getItem('gk2-' + k)) ?? d; } catch { return d; } };
 const save = (k, v) => localStorage.setItem('gk2-' + k, JSON.stringify(v));
 
+if (load('menuVer', 0) < MENU_VERSION) {   // neue Karte übernehmen, Verlauf bleibt
+  save('groups', DEFAULT_GROUPS); save('items', DEFAULT_ITEMS); save('pfand', 100); save('pfandOn', true); save('menuVer', MENU_VERSION);
+}
 let groups = load('groups', DEFAULT_GROUPS);
 let items = load('items', DEFAULT_ITEMS);
-let pfand = load('pfand', 300);
+let pfand = load('pfand', 100);
 let pfandOn = load('pfandOn', true);
 let history = load('history', []);
 let order = {};          // id -> Menge
