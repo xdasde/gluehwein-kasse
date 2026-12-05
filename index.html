@@ -164,6 +164,9 @@
     <div class="pfmain"><span>Gibt es Tassenpfand?</span><button class="tog" id="pfandOn"></button></div>
     <div class="pf pfOnly"><span>Pfand je Tasse</span><input id="pfand" inputmode="decimal"></div>
     <p class="hint pfOnly">Bei Getränken mit „Pfand“ wird es automatisch mitgerechnet. Zurückgegebene Tassen tippst du in der Kasse auf „Tasse zurück“.</p>
+    <h2>Sortenauswahl</h2>
+    <div class="pfmain"><span>Beim Antippen Sorte wählen?</span><button class="tog" id="pickOn"></button></div>
+    <p class="hint">Ja: z. B. bei „Cola / Fanta / Sprite“ fragt die Kasse nach der Sorte, im Verlauf steht genau, was verkauft wurde. Nein: ein Tipp bucht direkt, schneller bei viel Andrang. Je Getränk zusätzlich mit „Sorten“ ein- und ausschaltbar.</p>
     <h2>Gruppen</h2>
     <div id="grps"></div>
     <button class="small" id="addGrp">+ Gruppe</button>
@@ -255,6 +258,8 @@ let groups = load('groups', DEFAULT_GROUPS);
 let items = load('items', DEFAULT_ITEMS);
 let pfand = load('pfand', 100);
 let pfandOn = load('pfandOn', true);
+let pickOn = load('pickOn', true);
+const usePick = it => pickOn && it.pick !== false && vars(it).length > 0;
 let history = load('history', []);
 let order = {};          // Schlüssel -> Menge; Schlüssel = id oder id|Nummer der Auswahl
 let lastKey = {};        // zuletzt gewählte Auswahl je Getränk (für lang drücken)
@@ -292,7 +297,7 @@ function renderGrid() {   // alle Getränke in einem Raster, Gruppen nur über d
   $('#groups').innerHTML = its.length ? `<div class="grid">${its.map(([it, g]) => `
       <button class="drink" data-id="${it.id}" style="background:${g.color};color:${textOn(g.color)}">
         <span class="name">${esc(it.name)}</span>
-        <span class="price">${eur(it.price)}${vars(it).length ? '<span class="more">· ▾</span>' : ''}</span>
+        <span class="price">${eur(it.price)}${usePick(it) ? '<span class="more">· ▾</span>' : ''}</span>
         <span class="qty" id="q-${it.id}"></span>
       </button>`).join('')}</div>` : '<div class="empty">Unter „Preise“ Getränke anlegen</div>';
 }
@@ -374,7 +379,7 @@ $('#groups').addEventListener('click', e => {
   const b = e.target.closest('.drink'); if (!b) return;
   if (longDone) { longDone = false; return; }
   const it = itemOf(b.dataset.id);
-  if (vars(it).length) { buzz(); return openPick(it); }
+  if (usePick(it)) { buzz(); return openPick(it); }
   buzz(); change(it.id, 1); keepAwake();
 });
 $('#sum').addEventListener('click', () => { if (lines().length) { open = !open; renderOrder(); } });
@@ -430,6 +435,7 @@ $('#hist').addEventListener('click', e => {
 /* ---------- Einstellungen ---------- */
 function renderSetup() {
   $('#pfand').value = num(pfand);
+  $('#pickOn').textContent = pickOn ? 'Ja' : 'Nein'; $('#pickOn').classList.toggle('on', pickOn);
   $('#pfandOn').textContent = pfandOn ? 'Ja' : 'Nein'; $('#pfandOn').classList.toggle('on', pfandOn);
   $('#grps').innerHTML = groups.map((g, i) => `
     <div class="grp" data-g="${i}">
@@ -450,12 +456,14 @@ function renderSetup() {
         <button class="ib" data-up>▲</button><button class="ib danger" data-del>✕</button>
       </div>
       <div class="row">
-        <input type="text" class="vars" value="${esc(vars(it).join(', '))}" data-f="variants" placeholder="Auswahl, z. B. Cola, Fanta, Sprite (leer = keine)">
+        <input type="text" class="vars" value="${esc(vars(it).join(', '))}" data-f="variants" placeholder="Sorten, z. B. Cola, Fanta, Sprite (leer = keine)">
+        ${vars(it).length ? `<button class="tog ${it.pick !== false ? 'on' : ''}" data-t="pick">Sorten</button>` : ''}
       </div>
     </div>`).join('');
 }
 function applyPfand() { document.body.classList.toggle('nopfand', !pfandOn); if (!pfandOn) back = 0; }
-function changed() { applyPfand(); save('items', items); save('groups', groups); save('pfand', pfand); save('pfandOn', pfandOn); renderGrid(); renderOrder(); }
+function changed() { applyPfand(); save('items', items); save('groups', groups); save('pfand', pfand); save('pfandOn', pfandOn); save('pickOn', pickOn); renderGrid(); renderOrder(); }
+$('#pickOn').addEventListener('click', () => { pickOn = !pickOn; changed(); renderSetup(); });
 $('#pfandOn').addEventListener('click', () => { pfandOn = !pfandOn; changed(); renderSetup(); });
 $('#pfand').addEventListener('change', e => { const c = parseEur(e.target.value); if (c != null && c >= 0) pfand = c; changed(); renderSetup(); });
 $('#grps').addEventListener('change', e => {
@@ -487,6 +495,7 @@ $('#edits').addEventListener('change', e => {
 $('#edits').addEventListener('click', e => {
   const row = e.target.closest('.it'); if (!row || e.target.tagName !== 'BUTTON') return; const i = +row.dataset.i, it = items[i];
   if (e.target.dataset.t === 'pfand') it.pfand = !it.pfand;
+  else if (e.target.dataset.t === 'pick') it.pick = it.pick === false;
   else if (e.target.dataset.t === 'hidden') { it.hidden = !it.hidden; dropItem(it); }
   else if (e.target.hasAttribute('data-up')) { if (i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]]; }
   else if (e.target.hasAttribute('data-del')) { if (!confirm(`„${it.name}“ löschen?`)) return; dropItem(it); items.splice(i, 1); }
