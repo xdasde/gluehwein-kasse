@@ -71,9 +71,11 @@
   .drink .more { font-size: 12px; opacity: .8; margin-left: 3px; }
   .drink .age { position: absolute; bottom: 9px; right: 8px; font-size: 10px; font-weight: 800; line-height: 1;
     border: 1.5px solid currentColor; border-radius: 5px; padding: 2px 3px; opacity: .85; }
-  .agebar { display: none; margin-bottom: 7px; padding: 5px 10px; border-radius: 10px; background: #fdf1dc;
-    border: 1px solid var(--line); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .agebar.on { display: block; } .agebar b { font-weight: 800; }
+  .agebar { display: none; flex-direction: column; align-items: center; justify-content: center; flex: none; line-height: 1; }
+  .agebar.on { display: flex; }
+  .agebar .sign { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid var(--bad); color: var(--bad);
+    font-size: 12px; font-weight: 800; display: flex; align-items: center; justify-content: center; }
+  .agebar .d { font-size: 9.5px; color: var(--muted); margin-top: 2px; font-variant-numeric: tabular-nums; }
   .it .vars { flex: 1; }
 
   /* Fußleiste Kasse */
@@ -191,8 +193,8 @@
 </main>
 
 <div class="bar" id="bar">
-  <div class="agebar" id="agebar"></div>
   <div class="summary">
+    <div class="agebar" id="agebar" title="Altersgrenze: geboren bis"></div>
     <button class="s empty" id="sum">Getränk antippen · lang drücken = eins weniger</button>
     <button class="x" id="clear">Leeren</button>
   </div>
@@ -327,7 +329,7 @@ function renderOrder() {
   const ls = lines();
   const age = Math.max(0, ...Object.keys(order).map(ageOf));
   $('#agebar').classList.toggle('on', age > 0);
-  $('#agebar').innerHTML = age ? `🪪 <b>Ab ${age}:</b> geboren bis <b>${cutoff(age)}</b>` : '';
+  $('#agebar').innerHTML = age ? `<span class="sign">${age}</span><span class="d">≤ ${cutoff(age)}</span>` : '';
   const sum = $('#sum');
   sum.classList.toggle('empty', !ls.length);
   sum.textContent = ls.length ? (open ? '▴ ' : '▾ ') + ls.map(l => `${l.qty}× ${l.name}`).join(' · ') : 'Getränk antippen · lang drücken = eins weniger';
