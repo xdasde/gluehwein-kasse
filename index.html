@@ -69,6 +69,11 @@
     color: var(--text); font-size: 14px; display: flex; align-items: center; justify-content: center; padding: 0 5px; }
   .sheet .cancel { width: 100%; height: 48px; margin-top: 12px; border-radius: 12px; background: var(--panel2); font-weight: 700; font-size: 16px; }
   .drink .more { font-size: 12px; opacity: .8; margin-left: 3px; }
+  .drink .age { position: absolute; bottom: 9px; right: 8px; font-size: 10px; font-weight: 800; line-height: 1;
+    border: 1.5px solid currentColor; border-radius: 5px; padding: 2px 3px; opacity: .85; }
+  .agebar { display: none; margin-bottom: 7px; padding: 5px 10px; border-radius: 10px; background: #fdf1dc;
+    border: 1px solid var(--line); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .agebar.on { display: block; } .agebar b { font-weight: 800; }
   .it .vars { flex: 1; }
 
   /* Fußleiste Kasse */
@@ -171,7 +176,7 @@
     <div id="grps"></div>
     <button class="small" id="addGrp">+ Gruppe</button>
     <h2>Getränke &amp; Preise</h2>
-    <p class="hint">„Aus“ blendet ein Getränk in der Kasse aus (z. B. wenn es leer ist). ▲ schiebt es nach oben. Unter „Auswahl“ mit Komma getrennt eintragen, was beim Antippen zur Wahl steht (gleicher Preis) – so steht im Verlauf genau, was bestellt wurde.</p>
+    <p class="hint">„Aus“ blendet ein Getränk in der Kasse aus (z. B. wenn es leer ist). ▲ schiebt es nach oben. Unter „Auswahl“ mit Komma getrennt eintragen, was beim Antippen zur Wahl steht (gleicher Preis) – so steht im Verlauf genau, was bestellt wurde. Die Alterstaste schaltet zwischen „Alter –“, „ab 16“ und „ab 18“ um; Sorten mit „alkoholfrei“ im Namen gelten ohne Altersgrenze.</p>
     <div id="edits"></div>
     <button class="small" id="add">+ Getränk</button>
     <h2>App</h2>
@@ -186,6 +191,7 @@
 </main>
 
 <div class="bar" id="bar">
+  <div class="agebar" id="agebar"></div>
   <div class="summary">
     <button class="s empty" id="sum">Getränk antippen · lang drücken = eins weniger</button>
     <button class="x" id="clear">Leeren</button>
@@ -249,6 +255,13 @@ const DEFAULT_VARIANTS = {   // Unterauswahl je Getränk (gleicher Preis)
   i12: ['Cola', 'Fanta', 'Sprite'], i14: ['Obstler', 'Ramazzotti'],
 };
 DEFAULT_ITEMS.forEach(it => it.variants = DEFAULT_VARIANTS[it.id] || []);
+const DEFAULT_AGE = { i0: 16, i1: 16, i2: 16, i3: 18, i5: 18, i7: 18, i8: 16, i9: 16, i10: 16, i11: 16, i14: 18 };
+DEFAULT_ITEMS.forEach(it => it.age = DEFAULT_AGE[it.id] || 0);
+if (load('ageVer', 0) < 1) {   // Altersstufen einmalig in die gespeicherte Karte übernehmen
+  const its = load('items', null);
+  if (its) { its.forEach(it => { if (it.age == null) it.age = DEFAULT_AGE[it.id] || 0; }); save('items', its); }
+  save('ageVer', 1);
+}
 if (load('varVer', 0) < 1) {   // Auswahl einmalig in die gespeicherte Karte übernehmen
   const its = load('items', null);
   if (its) { its.forEach(it => { if (!it.variants) it.variants = DEFAULT_VARIANTS[it.id] || []; }); save('items', its); }
@@ -259,6 +272,9 @@ let items = load('items', DEFAULT_ITEMS);
 let pfand = load('pfand', 100);
 let pfandOn = load('pfandOn', true);
 let pickOn = load('pickOn', true);
+// Altersstufe einer Position: die des Getränks, Sorten mit „alkoholfrei“ im Namen ohne Grenze
+const ageOf = key => { const it = itemOf(key); return /alkoholfrei/i.test(nameOf(key)) ? 0 : (it?.age || 0); };
+const cutoff = years => { const d = new Date(); d.setFullYear(d.getFullYear() - years); return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' }); };
 const usePick = it => pickOn && it.pick !== false && vars(it).length > 0;
 let history = load('history', []);
 let order = {};          // Schlüssel -> Menge; Schlüssel = id oder id|Nummer der Auswahl
@@ -295,7 +311,8 @@ function lines() {
 function renderGrid() {   // alle Getränke in einem Raster, Gruppen nur über die Farbe -> passt auf einen Bildschirm
   const its = groups.flatMap(g => items.filter(it => !it.hidden && groupOf(it) === g).map(it => [it, g]));
   $('#groups').innerHTML = its.length ? `<div class="grid">${its.map(([it, g]) => `
-      <button class="drink" data-id="${it.id}" style="background:${g.color};color:${textOn(g.color)}">
+      <button class="drink${it.age ? ' a' : ''}" data-id="${it.id}" style="background:${g.color};color:${textOn(g.color)}">
+        ${it.age ? `<span class="age">${it.age}</span>` : ''}
         <span class="name">${esc(it.name)}</span>
         <span class="price">${eur(it.price)}${usePick(it) ? '<span class="more">· ▾</span>' : ''}</span>
         <span class="qty" id="q-${it.id}"></span>
@@ -308,6 +325,9 @@ function renderOrder() {
   }
   $('#backQty').textContent = back; $('#backQty').classList.toggle('on', back > 0);
   const ls = lines();
+  const age = Math.max(0, ...Object.keys(order).map(ageOf));
+  $('#agebar').classList.toggle('on', age > 0);
+  $('#agebar').innerHTML = age ? `🪪 <b>Ab ${age}:</b> geboren bis <b>${cutoff(age)}</b>` : '';
   const sum = $('#sum');
   sum.classList.toggle('empty', !ls.length);
   sum.textContent = ls.length ? (open ? '▴ ' : '▾ ') + ls.map(l => `${l.qty}× ${l.name}`).join(' · ') : 'Getränk antippen · lang drücken = eins weniger';
@@ -458,6 +478,7 @@ function renderSetup() {
       <div class="row">
         <input type="text" class="vars" value="${esc(vars(it).join(', '))}" data-f="variants" placeholder="Sorten, z. B. Cola, Fanta, Sprite (leer = keine)">
         ${vars(it).length ? `<button class="tog ${it.pick !== false ? 'on' : ''}" data-t="pick">Sorten</button>` : ''}
+        <button class="tog ${it.age ? 'on' : ''}" data-t="age">${it.age ? 'ab ' + it.age : 'Alter –'}</button>
       </div>
     </div>`).join('');
 }
@@ -496,6 +517,7 @@ $('#edits').addEventListener('click', e => {
   const row = e.target.closest('.it'); if (!row || e.target.tagName !== 'BUTTON') return; const i = +row.dataset.i, it = items[i];
   if (e.target.dataset.t === 'pfand') it.pfand = !it.pfand;
   else if (e.target.dataset.t === 'pick') it.pick = it.pick === false;
+  else if (e.target.dataset.t === 'age') it.age = { 0: 16, 16: 18, 18: 0 }[it.age || 0];
   else if (e.target.dataset.t === 'hidden') { it.hidden = !it.hidden; dropItem(it); }
   else if (e.target.hasAttribute('data-up')) { if (i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]]; }
   else if (e.target.hasAttribute('data-del')) { if (!confirm(`„${it.name}“ löschen?`)) return; dropItem(it); items.splice(i, 1); }
