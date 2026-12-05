@@ -55,6 +55,22 @@
   .drink .qty.on { display: flex; }
   .drink.has { box-shadow: inset 0 0 0 3px #fff, 0 2px 5px rgba(46,53,80,.16); }
 
+  /* Auswahl (z. B. Cola / Fanta / Sprite) */
+  .pick { position: fixed; inset: 0; background: rgba(46,53,80,.45); display: none; align-items: flex-end; z-index: 10; }
+  .pick.on { display: flex; }
+  .sheet { width: 100%; background: var(--bg); border-radius: 20px 20px 0 0; border-top: 3px solid var(--line);
+    padding: 14px 12px calc(14px + env(safe-area-inset-bottom)); }
+  .sheet .ttl { text-align: center; font-weight: 800; font-size: 17px; margin-bottom: 12px; }
+  .sheet .ttl span { color: var(--muted); font-weight: 600; }
+  .opts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .opt { position: relative; min-height: 76px; border-radius: 14px; font-size: 19px; font-weight: 800; padding: 8px;
+    box-shadow: inset 0 0 0 3px rgba(255,255,255,.25), 0 2px 5px rgba(46,53,80,.16); }
+  .opt .qty { position: absolute; top: 6px; right: 6px; min-width: 24px; height: 24px; border-radius: 12px; background: #fff;
+    color: var(--text); font-size: 14px; display: flex; align-items: center; justify-content: center; padding: 0 5px; }
+  .sheet .cancel { width: 100%; height: 48px; margin-top: 12px; border-radius: 12px; background: var(--panel2); font-weight: 700; font-size: 16px; }
+  .drink .more { font-size: 12px; opacity: .8; margin-left: 3px; }
+  .it .vars { flex: 1; }
+
   /* Fußleiste Kasse */
   .bar { background: var(--panel); padding: 8px 10px; border-top: 2px solid var(--line); box-shadow: 0 -4px 14px rgba(46,53,80,.08); }
   .summary { display: flex; gap: 8px; align-items: center; margin-bottom: 7px; }
@@ -115,7 +131,7 @@
   .row + .row { margin-top: 6px; }
   .it input[type=text], .it input[inputmode], .it select, .grp input[type=text], .pf input {
     height: 40px; border-radius: 9px; border: 1px solid var(--rose); background: #fff; color: var(--text); padding: 0 8px; min-width: 0; }
-  .it input[type=text] { flex: 1; } .it input[inputmode] { width: 80px; text-align: right; } .it select { flex: 1; }
+  .it input[type=text] { flex: 1; width: 100%; } .it input[inputmode] { width: 80px; text-align: right; } .it select { flex: 1; }
   .tog { height: 40px; padding: 0 10px; border-radius: 9px; background: var(--panel2); font-size: 13px; font-weight: 700; color: var(--muted); }
   .tog.on { background: var(--text); color: #fff; }
   .ib { width: 40px; height: 40px; border-radius: 9px; background: var(--panel2); }
@@ -152,7 +168,7 @@
     <div id="grps"></div>
     <button class="small" id="addGrp">+ Gruppe</button>
     <h2>Getränke &amp; Preise</h2>
-    <p class="hint">„Aus“ blendet ein Getränk in der Kasse aus (z. B. wenn es leer ist). ▲ schiebt es nach oben.</p>
+    <p class="hint">„Aus“ blendet ein Getränk in der Kasse aus (z. B. wenn es leer ist). ▲ schiebt es nach oben. Unter „Auswahl“ mit Komma getrennt eintragen, was beim Antippen zur Wahl steht (gleicher Preis) – so steht im Verlauf genau, was bestellt wurde.</p>
     <div id="edits"></div>
     <button class="small" id="add">+ Getränk</button>
     <h2>App</h2>
@@ -186,6 +202,12 @@
   <button class="btn" id="done" disabled>Fertig ✓</button>
 </div>
 
+<div class="pick" id="pick"><div class="sheet">
+  <div class="ttl" id="pickTtl"></div>
+  <div class="opts" id="pickOpts"></div>
+  <button class="cancel" id="pickNo">Abbrechen</button>
+</div></div>
+
 <nav>
   <button data-tab="kasse" class="on">🍷 Kasse</button>
   <button data-tab="verlauf">🧾 Verlauf</button>
@@ -218,12 +240,24 @@ const save = (k, v) => localStorage.setItem('gk2-' + k, JSON.stringify(v));
 if (load('menuVer', 0) < MENU_VERSION) {   // neue Karte übernehmen, Verlauf bleibt
   save('groups', DEFAULT_GROUPS); save('items', DEFAULT_ITEMS); save('pfand', 100); save('pfandOn', true); save('menuVer', MENU_VERSION);
 }
+const DEFAULT_VARIANTS = {   // Unterauswahl je Getränk (gleicher Preis)
+  i3: ['Glühwein + Rum', 'Glühwein + Amaretto'], i5: ['Kakao + Rum', 'Kakao + Amaretto'],
+  i8: ['Bier', 'Radler', 'Bier alkoholfrei', 'Radler alkoholfrei'], i9: ['Weizen', 'Weizen alkoholfrei'],
+  i12: ['Cola', 'Fanta', 'Sprite'], i14: ['Obstler', 'Ramazzotti'],
+};
+DEFAULT_ITEMS.forEach(it => it.variants = DEFAULT_VARIANTS[it.id] || []);
+if (load('varVer', 0) < 1) {   // Auswahl einmalig in die gespeicherte Karte übernehmen
+  const its = load('items', null);
+  if (its) { its.forEach(it => { if (!it.variants) it.variants = DEFAULT_VARIANTS[it.id] || []; }); save('items', its); }
+  save('varVer', 1);
+}
 let groups = load('groups', DEFAULT_GROUPS);
 let items = load('items', DEFAULT_ITEMS);
 let pfand = load('pfand', 100);
 let pfandOn = load('pfandOn', true);
 let history = load('history', []);
-let order = {};          // id -> Menge
+let order = {};          // Schlüssel -> Menge; Schlüssel = id oder id|Nummer der Auswahl
+let lastKey = {};        // zuletzt gewählte Auswahl je Getränk (für lang drücken)
 let back = 0;            // zurückgegebene Tassen
 let given = null;        // Cent oder null
 let open = false;        // Bestellliste aufgeklappt
@@ -233,14 +267,20 @@ const num = c => (c / 100).toFixed(2).replace('.', ',');
 const parseEur = s => { const v = parseFloat(String(s).replace(/\s|€/g, '').replace(',', '.')); return isNaN(v) ? null : Math.round(v * 100); };
 const buzz = (p = 12) => navigator.vibrate && navigator.vibrate(p);
 const groupOf = it => groups.find(g => g.id === it.group) || groups[0] || { color: '#8a6a5c', name: '' };
-const cups = () => !pfandOn ? 0 : items.reduce((s, it) => s + (it.pfand ? order[it.id] || 0 : 0), 0);
-const total = () => items.reduce((s, it) => s + (order[it.id] || 0) * it.price, 0) + (cups() - back) * pfand;
+const vars = it => (it.variants || []).filter(Boolean);
+const itemOf = key => items.find(it => it.id === key.split('|')[0]);
+const keysOf = it => [it.id, ...vars(it).map((_, i) => it.id + '|' + i)].filter(k => order[k]);
+const qtyOf = it => keysOf(it).reduce((s, k) => s + order[k], 0);
+const nameOf = key => { const it = itemOf(key), v = key.split('|')[1]; return v != null ? vars(it)[v] : it.name.replace(/\u00ad/g, ''); };
+const dropItem = it => keysOf(it).forEach(k => delete order[k]);
+const cups = () => !pfandOn ? 0 : items.reduce((s, it) => s + (it.pfand ? qtyOf(it) : 0), 0);
+const total = () => items.reduce((s, it) => s + qtyOf(it) * it.price, 0) + (cups() - back) * pfand;
 const textOn = hex => { const n = parseInt(hex.slice(1), 16); const l = 0.299*(n>>16) + 0.587*((n>>8)&255) + 0.114*(n&255); return l > 150 ? '#2e3550' : '#fff'; };
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
 /* Bestellpositionen inkl. Pfand, für Anzeige und Verlauf */
 function lines() {
-  const l = items.filter(it => order[it.id]).map(it => ({ id: it.id, name: it.name.replace(/­/g, ''), price: it.price, qty: order[it.id] }));
+  const l = items.flatMap(it => keysOf(it).map(k => ({ id: k, name: nameOf(k), price: it.price, qty: order[k] })));
   if (cups()) l.push({ id: 'pf', name: 'Pfand', price: pfand, qty: cups() });
   if (back) l.push({ id: 'back', name: 'Tasse zurück', price: -pfand, qty: back });
   return l;
@@ -252,13 +292,13 @@ function renderGrid() {   // alle Getränke in einem Raster, Gruppen nur über d
   $('#groups').innerHTML = its.length ? `<div class="grid">${its.map(([it, g]) => `
       <button class="drink" data-id="${it.id}" style="background:${g.color};color:${textOn(g.color)}">
         <span class="name">${esc(it.name)}</span>
-        <span class="price">${eur(it.price)}</span>
+        <span class="price">${eur(it.price)}${vars(it).length ? '<span class="more">· ▾</span>' : ''}</span>
         <span class="qty" id="q-${it.id}"></span>
       </button>`).join('')}</div>` : '<div class="empty">Unter „Preise“ Getränke anlegen</div>';
 }
 function renderOrder() {
   for (const it of items) {
-    const q = order[it.id] || 0, el = $('#q-' + it.id);
+    const q = qtyOf(it), el = $('#q-' + it.id);
     if (el) { el.textContent = q; el.classList.toggle('on', q > 0); el.parentNode.classList.toggle('has', q > 0); }
   }
   $('#backQty').textContent = back; $('#backQty').classList.toggle('on', back > 0);
@@ -291,26 +331,51 @@ function setGiven(c, fromInput) {
   if (!fromInput) $('#given').value = c == null ? '' : num(c);
   renderOrder();
 }
-function clearOrder() { order = {}; back = 0; open = false; setGiven(null); }
-function change(id, d) {
-  if (id === 'back') back = Math.max(0, back + d);
-  else { order[id] = (order[id] || 0) + d; if (order[id] <= 0) delete order[id]; }
+function clearOrder() { order = {}; lastKey = {}; back = 0; open = false; setGiven(null); }
+function change(key, d) {
+  if (key === 'back') back = Math.max(0, back + d);
+  else { order[key] = (order[key] || 0) + d; if (order[key] <= 0) delete order[key]; if (d > 0) lastKey[key.split('|')[0]] = key; }
   renderOrder();
 }
+
+/* Auswahlfenster */
+let pickItem = null;
+function openPick(it) {
+  pickItem = it;
+  const g = groupOf(it);
+  $('#pickTtl').innerHTML = `${esc(it.name.replace(/\u00ad/g, ''))} <span>· ${eur(it.price)}</span>`;
+  $('#pickOpts').innerHTML = vars(it).map((v, i) => `
+    <button class="opt" data-k="${it.id}|${i}" style="background:${g.color};color:${textOn(g.color)}">${esc(v)}${order[it.id + '|' + i] ? `<span class="qty">${order[it.id + '|' + i]}</span>` : ''}</button>`).join('');
+  $('#pick').classList.add('on');
+}
+const closePick = () => { $('#pick').classList.remove('on'); pickItem = null; };
+$('#pickOpts').addEventListener('click', e => {
+  const b = e.target.closest('[data-k]'); if (!b) return;
+  buzz(); change(b.dataset.k, 1); closePick(); keepAwake();
+});
+$('#pickNo').addEventListener('click', closePick);
+$('#pick').addEventListener('click', e => { if (e.target.id === 'pick') closePick(); });
 
 /* Tippen = +1, lange drücken = −1 */
 let pressT = null, longDone = false;
 $('#groups').addEventListener('pointerdown', e => {
   const b = e.target.closest('.drink'); if (!b) return;
   longDone = false;
-  pressT = setTimeout(() => { longDone = true; if (order[b.dataset.id]) { change(b.dataset.id, -1); buzz([30, 30, 30]); } }, 450);
+  pressT = setTimeout(() => {
+    longDone = true;
+    const it = itemOf(b.dataset.id), ks = keysOf(it); if (!ks.length) return;
+    const k = ks.includes(lastKey[it.id]) ? lastKey[it.id] : ks[ks.length - 1];
+    change(k, -1); buzz([30, 30, 30]);
+  }, 450);
 });
 ['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => $('#groups').addEventListener(ev, () => clearTimeout(pressT), true));
 $('#groups').addEventListener('contextmenu', e => e.preventDefault());
 $('#groups').addEventListener('click', e => {
   const b = e.target.closest('.drink'); if (!b) return;
   if (longDone) { longDone = false; return; }
-  buzz(); change(b.dataset.id, 1); keepAwake();
+  const it = itemOf(b.dataset.id);
+  if (vars(it).length) { buzz(); return openPick(it); }
+  buzz(); change(it.id, 1); keepAwake();
 });
 $('#sum').addEventListener('click', () => { if (lines().length) { open = !open; renderOrder(); } });
 $('#order').addEventListener('click', e => {
@@ -384,6 +449,9 @@ function renderSetup() {
         <button class="tog ${it.hidden ? '' : 'on'}" data-t="hidden">${it.hidden ? 'Aus' : 'An'}</button>
         <button class="ib" data-up>▲</button><button class="ib danger" data-del>✕</button>
       </div>
+      <div class="row">
+        <input type="text" class="vars" value="${esc(vars(it).join(', '))}" data-f="variants" placeholder="Auswahl, z. B. Cola, Fanta, Sprite (leer = keine)">
+      </div>
     </div>`).join('');
 }
 function applyPfand() { document.body.classList.toggle('nopfand', !pfandOn); if (!pfandOn) back = 0; }
@@ -413,18 +481,19 @@ $('#edits').addEventListener('change', e => {
   if (f === 'price') { const c = parseEur(e.target.value); if (c != null) it.price = c; }
   else if (f === 'name') it.name = e.target.value.trim() || it.name;
   else if (f === 'group') it.group = e.target.value;
+  else if (f === 'variants') { dropItem(it); it.variants = e.target.value.split(',').map(v => v.trim()).filter(Boolean); }
   changed(); renderSetup();
 });
 $('#edits').addEventListener('click', e => {
   const row = e.target.closest('.it'); if (!row || e.target.tagName !== 'BUTTON') return; const i = +row.dataset.i, it = items[i];
   if (e.target.dataset.t === 'pfand') it.pfand = !it.pfand;
-  else if (e.target.dataset.t === 'hidden') { it.hidden = !it.hidden; delete order[it.id]; }
+  else if (e.target.dataset.t === 'hidden') { it.hidden = !it.hidden; dropItem(it); }
   else if (e.target.hasAttribute('data-up')) { if (i > 0) [items[i - 1], items[i]] = [items[i], items[i - 1]]; }
-  else if (e.target.hasAttribute('data-del')) { if (!confirm(`„${it.name}“ löschen?`)) return; delete order[it.id]; items.splice(i, 1); }
+  else if (e.target.hasAttribute('data-del')) { if (!confirm(`„${it.name}“ löschen?`)) return; dropItem(it); items.splice(i, 1); }
   changed(); renderSetup();
 });
 $('#add').addEventListener('click', () => {
-  items.push({ id: 'i' + Date.now(), name: 'Neues Getränk', price: 400, group: groups[0]?.id, pfand: true, hidden: false });
+  items.push({ id: 'i' + Date.now(), name: 'Neues Getränk', price: 400, group: groups[0]?.id, pfand: true, hidden: false, variants: [] });
   changed(); renderSetup();
   $('#edits').lastElementChild.scrollIntoView({ block: 'center' });
 });
